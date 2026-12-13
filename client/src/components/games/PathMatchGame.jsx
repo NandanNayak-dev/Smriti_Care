@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { logGameResult } from '@/lib/api';
 import { useLanguage } from '@/lib/LanguageContext';
 const GRID = 4;
 function generatePath(length) {
@@ -43,10 +44,14 @@ export default function PathMatchGame({ onBack }) {
         }
         if (phase === 'input')
             speakText(gt.inputSpeech);
-        if (phase === 'won')
+        if (phase === 'won') {
             speakText(gt.winSpeech);
-        if (phase === 'lost')
+            logGameResult({ gameType: 'path-match', difficulty: level, accuracy: 100 });
+        }
+        if (phase === 'lost') {
             speakText(gt.loseSpeech);
+            logGameResult({ gameType: 'path-match', difficulty: level, accuracy: 0, completed: false });
+        }
     }, [phase, activeStep, speakText, gt]);
     useEffect(() => {
         if (phase !== 'show' || !speechDone)

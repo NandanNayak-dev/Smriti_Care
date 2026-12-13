@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { logGameResult } from '@/lib/api';
 import { useLanguage } from '@/lib/LanguageContext';
 const TOTAL_TARGETS = 10;
 const GRID_SIZE = 9;
@@ -12,9 +13,12 @@ export default function QuickTapGame({ onBack }) {
     const [times, setTimes] = useState([]);
     const appearedAt = useRef(Date.now());
     useEffect(() => {
-        if (finished)
+        if (finished) {
             speakText(gt.winSpeech);
-    }, [finished, speakText, gt.winSpeech]);
+            const avg = times.length > 0 ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : 0;
+            logGameResult({ gameType: 'quick-tap', difficulty: 1, accuracy: 100, reactionTimeMs: avg });
+        }
+    }, [finished, speakText, gt.winSpeech, times]);
     const startGame = () => {
         speakText(gt.startSpeech, () => {
             setStarted(true);

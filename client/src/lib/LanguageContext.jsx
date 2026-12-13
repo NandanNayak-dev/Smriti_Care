@@ -3,20 +3,20 @@ import { TRANSLATIONS, speak } from './i18n';
 const LanguageContext = createContext(null);
 export function LanguageProvider({ children }) {
     const [lang, setLangState] = useState(() => {
-        const saved = localStorage.getItem('SmritiCare_lang');
+        const saved = localStorage.getItem('smrithicare_lang');
         return saved === 'hi' || saved === 'kn' ? saved : 'en';
     });
     const [voiceEnabled, setVoiceEnabledState] = useState(() => {
-        const saved = localStorage.getItem('SmritiCare_voice');
+        const saved = localStorage.getItem('smrithicare_voice');
         return saved !== 'false';
     });
     const setLang = useCallback((next) => {
         setLangState(next);
-        localStorage.setItem('SmritiCare_lang', next);
+        localStorage.setItem('smrithicare_lang', next);
     }, []);
     const setVoiceEnabled = useCallback((enabled) => {
         setVoiceEnabledState(enabled);
-        localStorage.setItem('SmritiCare_voice', String(enabled));
+        localStorage.setItem('smrithicare_voice', String(enabled));
         if (!enabled && typeof window !== 'undefined' && 'speechSynthesis' in window) {
             window.speechSynthesis.cancel();
         }

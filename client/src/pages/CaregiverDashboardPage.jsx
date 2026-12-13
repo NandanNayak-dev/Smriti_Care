@@ -1,16 +1,43 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { BarChart3, Bell, Image, Plus, Send, X } from 'lucide-react';
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import appIcon from '@/appicon.png';
 import { api } from '@/lib/api';
+
+const GAME_LABELS = {
+  'match-pairs': 'Match Pairs',
+  'color-sequence': 'Color Seq',
+  'memory-blocks': 'Memory Blocks',
+  'path-match': 'Path Match',
+  'quick-tap': 'Quick Tap',
+  'fish-trace': 'Fish Trace',
+  'frog-leap': 'Frog Leap',
+};
 
 export default function CaregiverDashboardPage() {
   const navigate = useNavigate();
   const [caregiver, setCaregiver] = useState(null);
   const [patients, setPatients] = useState([]);
   const [updatingId, setUpdatingId] = useState(null);
+  const [selectedPatient, setSelectedPatient] = useState(null);
+  const [telemetry, setTelemetry] = useState([]);
+  const [loadingProgress, setLoadingProgress] = useState(false);
+  const [reminderTarget, setReminderTarget] = useState(null);
+  const [reminderText, setReminderText] = useState('');
+  const [sendingReminder, setSendingReminder] = useState(false);
+  const [reminderSentMsg, setReminderSentMsg] = useState('');
+  const [memoryTarget, setMemoryTarget] = useState(null);
+  const [memories, setMemories] = useState([]);
+  const [memoryTitle, setMemoryTitle] = useState('');
+  const [memoryCategory, setMemoryCategory] = useState('Family');
+  const [memoryDesc, setMemoryDesc] = useState('');
+  const [memoryPhoto, setMemoryPhoto] = useState('');
+  const [savingMemory, setSavingMemory] = useState(false);
+  const [memoryError, setMemoryError] = useState('');
 
   useEffect(() => {
-    const raw = localStorage.getItem('SmritiCare_caregiver');
+    const raw = localStorage.getItem('smrithicare_caregiver');
     if (!raw) {
       navigate('/caregiver/login');
       return;
@@ -30,7 +57,99 @@ export default function CaregiverDashboardPage() {
     }
   };
 
+  const viewProgress = async (patient) => {
+    setSelectedPatient(patient);
+    setLoadingProgress(true);
+    try {
+      const res = await api.getPatientDetails(patient.id);
+      setTelemetry(res.telemetry || []);
+    } catch {
+      setTelemetry([]);
+    } finally {
+      setLoadingProgress(false);
+    }
+  };
+
+  const handleSendReminder = async (e) => {
+    e.preventDefault();
+    if (!reminderTarget || !reminderText.trim()) return;
+    setSendingReminder(true);
+    setReminderSentMsg('');
+    try {
+      await api.sendReminder({
+        patientId: reminderTarget.id,
+        label: reminderText.trim(),
+        type: 'instant',
+      });
+      setReminderSentMsg(`Reminder sent to ${reminderTarget.displayName}!`);
+      setReminderText('');
+    } finally {
+      setSendingReminder(false);
+    }
+  };
+
+  const openMemoryBank = async (patient) => {
+    setMemoryTarget(patient);
+    try {
+      const res = await api.getPatientDetails(patient.id);
+      setMemories(res.memories || []);
+    } catch {
+      setMemories([]);
+    }
+  };
+
+  const handlePhotoSelect = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') setMemoryPhoto(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleAddMemory = async (e) => {
+    e.preventDefault();
+    if (!memoryTarget || !memoryTitle.trim()) return;
+    setSavingMemory(true);
+    setMemoryError('');
+    try {
+      const res = await api.addMemory(memoryTarget.id, {
+        title: memoryTitle.trim(),
+        category: memoryCategory,
+        description: memoryDesc.trim(),
+        photoDataUrl: memoryPhoto || null,
+      });
+      setMemories((prev) => [res.memory, ...prev]);
+      setMemoryTitle('');
+      setMemoryDesc('');
+      setMemoryPhoto('');
+    } catch (err) {
+      setMemoryError(err instanceof Error ? err.message : 'Could not save memory.');
+    } finally {
+      setSavingMemory(false);
+    }
+  };
+
   if (!caregiver) return null;
+
+  const totalGames = telemetry.length;
+  const avgAccuracy =
+    totalGames > 0 ? Math.round(telemetry.reduce((sum, t) => sum + (t.accuracy || 0), 0) / totalGames) : 0;
+  const reactionEntries = telemetry.filter((t) => t.reactionTimeMs > 0);
+  const avgReaction =
+    reactionEntries.length > 0
+      ? Math.round(reactionEntries.reduce((sum, t) => sum + t.reactionTimeMs, 0) / reactionEntries.length)
+      : 0;
+
+  const chartData = [...telemetry]
+    .slice(0, 12)
+    .reverse()
+    .map((item, idx) => ({
+      name: `${GAME_LABELS[item.gameType] || item.gameType} #${idx + 1}`,
+      accuracy: item.accuracy ?? 0,
+      level: item.difficulty ?? 1,
+    }));
 
   return (
     <div className="flex min-h-dvh bg-surface text-ink">
@@ -65,8 +184,8 @@ export default function CaregiverDashboardPage() {
             <button
               type="button"
               onClick={() => {
-                localStorage.removeItem('SmritiCare_token');
-                localStorage.removeItem('SmritiCare_caregiver');
+                localStorage.removeItem('smrithicare_token');
+                localStorage.removeItem('smrithicare_caregiver');
                 navigate('/caregiver/login');
               }}
               className="rounded-control border border-line200 bg-white px-4 py-2 text-sm font-bold text-ink hover:bg-surface-muted"
@@ -105,7 +224,38 @@ export default function CaregiverDashboardPage() {
                         <p className="text-sm text-ink-muted">{p.sessionDurationMinutes} min sessions</p>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {status === 'approved' && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReminderTarget(p);
+                                setReminderSentMsg('');
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-control border border-amber-300 bg-amber-50 px-3.5 py-2 text-sm font-bold text-amber-800 hover:bg-amber-100"
+                            >
+                              <Bell className="h-4 w-4" />
+                              Send Reminder
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openMemoryBank(p)}
+                              className="inline-flex items-center gap-1.5 rounded-control border border-violet-300 bg-violet-50 px-3.5 py-2 text-sm font-bold text-violet-800 hover:bg-violet-100"
+                            >
+                              <Image className="h-4 w-4" />
+                              Memory Bank
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => viewProgress(p)}
+                              className="inline-flex items-center gap-1.5 rounded-control border border-primary/40 bg-primary/10 px-3.5 py-2 text-sm font-bold text-primary-dark hover:bg-primary/20"
+                            >
+                              <BarChart3 className="h-4 w-4" />
+                              View Progress
+                            </button>
+                          </>
+                        )}
                         {status !== 'approved' && (
                           <button
                             type="button"
@@ -133,6 +283,230 @@ export default function CaregiverDashboardPage() {
               )}
             </div>
           </section>
+
+          {reminderTarget && (
+            <section className="rounded-2xl border border-amber-300/80 bg-surface-card p-6 shadow-sm">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-xl font-medium">Send Instant Reminder — {reminderTarget.displayName}</h2>
+                  <p className="text-sm text-ink-muted">
+                    This pops up immediately on {reminderTarget.displayName}&apos;s screen without refreshing.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReminderTarget(null)}
+                  className="rounded-lg p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink"
+                  aria-label="Close reminder form"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+              <form onSubmit={handleSendReminder} className="mt-4 flex flex-wrap gap-3">
+                <input
+                  type="text"
+                  required
+                  value={reminderText}
+                  onChange={(e) => setReminderText(e.target.value)}
+                  placeholder="e.g. Time to take your afternoon medicine"
+                  className="min-h-12 flex-1 rounded-control border border-line200 bg-white px-4 py-2 text-base text-ink focus:border-primary-dark focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={sendingReminder || !reminderText.trim()}
+                  className="inline-flex min-h-12 items-center gap-2 rounded-control bg-primary px-6 text-base font-bold text-ink-inverse hover:bg-primary-dark disabled:opacity-50"
+                >
+                  <Send className="h-4 w-4" />
+                  {sendingReminder ? 'Sending…' : 'Send Now'}
+                </button>
+              </form>
+              {reminderSentMsg && (
+                <p className="mt-3 text-sm font-bold text-emerald-700">{reminderSentMsg}</p>
+              )}
+            </section>
+          )}
+
+          {memoryTarget && (
+            <section className="rounded-2xl border border-violet-300/80 bg-surface-card p-6 shadow-sm">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-xl font-medium">Memory Bank — {memoryTarget.displayName}</h2>
+                  <p className="text-sm text-ink-muted">
+                    Add familiar family photos and stories for {memoryTarget.displayName} to browse.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMemoryTarget(null)}
+                  className="rounded-lg p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink"
+                  aria-label="Close memory bank"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleAddMemory} className="mt-4 grid gap-3 sm:grid-cols-2">
+                <input
+                  type="text"
+                  required
+                  value={memoryTitle}
+                  onChange={(e) => setMemoryTitle(e.target.value)}
+                  placeholder="Title (e.g. Granddaughter Maya)"
+                  className="min-h-11 rounded-control border border-line200 bg-white px-3.5 text-sm text-ink focus:border-primary-dark focus:outline-none"
+                />
+                <select
+                  value={memoryCategory}
+                  onChange={(e) => setMemoryCategory(e.target.value)}
+                  className="min-h-11 rounded-control border border-line200 bg-white px-3.5 text-sm text-ink focus:border-primary-dark focus:outline-none"
+                >
+                  <option value="Family">Family</option>
+                  <option value="Place">Place</option>
+                  <option value="Event">Event</option>
+                </select>
+                <input
+                  type="text"
+                  value={memoryDesc}
+                  onChange={(e) => setMemoryDesc(e.target.value)}
+                  placeholder="Short note or story (optional)"
+                  className="min-h-11 rounded-control border border-line200 bg-white px-3.5 text-sm text-ink focus:border-primary-dark focus:outline-none sm:col-span-2"
+                />
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePhotoSelect}
+                  className="text-sm text-ink-muted file:mr-3 file:rounded-control file:border-0 file:bg-primary/10 file:px-3 file:py-2 file:text-xs file:font-bold file:text-primary-dark"
+                />
+                {memoryPhoto && (
+                  <img src={memoryPhoto} alt="Preview" className="h-20 w-20 rounded-lg border border-line200 object-cover" />
+                )}
+                {memoryError && (
+                  <p className="text-sm font-medium text-rose-600 sm:col-span-2">{memoryError}</p>
+                )}
+                <button
+                  type="submit"
+                  disabled={savingMemory || !memoryTitle.trim()}
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-control bg-primary px-5 text-sm font-bold text-ink-inverse hover:bg-primary-dark disabled:opacity-50"
+                >
+                  <Plus className="h-4 w-4" />
+                  {savingMemory ? 'Saving…' : 'Add Memory'}
+                </button>
+              </form>
+
+              {memories.length > 0 && (
+                <div className="mt-6 grid gap-4 sm:grid-cols-2">
+                  {memories.map((m) => (
+                    <div key={m.id} className="overflow-hidden rounded-xl border border-line200 bg-white">
+                      {m.photoDataUrl && (
+                        <img src={m.photoDataUrl} alt={m.title} className="h-40 w-full object-cover" />
+                      )}
+                      <div className="p-3.5">
+                        <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-xs font-bold text-violet-800">
+                          {m.category}
+                        </span>
+                        <h3 className="mt-1.5 text-base font-bold text-ink">{m.title}</h3>
+                        {m.description && <p className="mt-1 text-sm text-ink-muted">{m.description}</p>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {selectedPatient && (
+            <section className="rounded-2xl border border-line200/80 bg-surface-card p-6 shadow-sm">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-xl font-medium">
+                    Performance &amp; Records — {selectedPatient.displayName}
+                  </h2>
+                  <p className="text-sm text-ink-muted">Accuracy and game activity across recent sessions.</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedPatient(null)}
+                  className="rounded-lg p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink"
+                  aria-label="Close progress"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              {loadingProgress ? (
+                <p className="py-8 text-center text-ink-muted">Loading performance records…</p>
+              ) : (
+                <div className="mt-6 space-y-6">
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <div className="rounded-xl border border-line200 bg-surface-muted/40 p-4">
+                      <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">Games Played</p>
+                      <p className="mt-1 text-2xl font-bold text-ink">{totalGames}</p>
+                    </div>
+                    <div className="rounded-xl border border-line200 bg-surface-muted/40 p-4">
+                      <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">Avg Accuracy</p>
+                      <p className="mt-1 text-2xl font-bold text-primary-dark">{avgAccuracy}%</p>
+                    </div>
+                    <div className="rounded-xl border border-line200 bg-surface-muted/40 p-4">
+                      <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">Avg Reaction Time</p>
+                      <p className="mt-1 text-2xl font-bold text-ink">
+                        {avgReaction > 0 ? `${avgReaction} ms` : '—'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {chartData.length === 0 ? (
+                    <p className="rounded-xl border border-line200 bg-surface-muted/30 p-6 text-center text-ink-muted">
+                      No game records yet. Have {selectedPatient.displayName} play a game to see performance graphs here.
+                    </p>
+                  ) : (
+                    <>
+                      <div className="h-72 w-full rounded-xl border border-line200 bg-white p-4">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <BarChart data={chartData}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                            <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+                            <YAxis domain={[0, 100]} unit="%" tick={{ fontSize: 12 }} />
+                            <Tooltip />
+                            <Bar dataKey="accuracy" name="Accuracy (%)" fill="#0f766e" radius={[6, 6, 0, 0]} />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      </div>
+
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-sm">
+                          <thead>
+                            <tr className="border-b border-line200 text-xs uppercase text-ink-muted">
+                              <th className="py-2 pr-4">Game</th>
+                              <th className="py-2 pr-4">Level</th>
+                              <th className="py-2 pr-4">Accuracy</th>
+                              <th className="py-2 pr-4">Reaction</th>
+                              <th className="py-2">Recorded</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-line200">
+                            {telemetry.slice(0, 10).map((item) => (
+                              <tr key={item.id}>
+                                <td className="py-2.5 pr-4 font-medium">
+                                  {GAME_LABELS[item.gameType] || item.gameType}
+                                </td>
+                                <td className="py-2.5 pr-4">{item.difficulty}</td>
+                                <td className="py-2.5 pr-4 font-bold text-primary-dark">{item.accuracy}%</td>
+                                <td className="py-2.5 pr-4">
+                                  {item.reactionTimeMs > 0 ? `${item.reactionTimeMs} ms` : '—'}
+                                </td>
+                                <td className="py-2.5 text-ink-muted">
+                                  {new Date(item.recordedAt).toLocaleString()}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
         </div>
       </main>
     </div>

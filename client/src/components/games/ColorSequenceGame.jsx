@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { logGameResult } from '@/lib/api';
 import { useLanguage } from '@/lib/LanguageContext';
 const COLORS = [
     { id: 'red', label: 'Red', bg: 'bg-rose-500' },
@@ -34,10 +35,14 @@ export default function ColorSequenceGame({ onBack }) {
         }
         if (phase === 'input')
             speakText(gt.inputSpeech);
-        if (phase === 'won')
+        if (phase === 'won') {
             speakText(gt.winSpeech);
-        if (phase === 'lost')
+            logGameResult({ gameType: 'color-sequence', difficulty: level, accuracy: 100 });
+        }
+        if (phase === 'lost') {
             speakText(gt.loseSpeech);
+            logGameResult({ gameType: 'color-sequence', difficulty: level, accuracy: 0, completed: false });
+        }
     }, [phase, sequence, speakText, gt]);
     const startRound = (nextLevel) => {
         setLevel(nextLevel);

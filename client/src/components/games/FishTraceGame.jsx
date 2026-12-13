@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { logGameResult } from '@/lib/api';
 import { useLanguage } from '@/lib/LanguageContext';
 
 const FISH_COUNT = 5;
@@ -76,8 +77,14 @@ export default function FishTraceGame({ onBack }) {
       };
     }
     if (phase === 'select') speakText(gt.traceSpeech);
-    if (phase === 'won') speakText(gt.winSpeech);
-    if (phase === 'lost') speakText(gt.loseSpeech);
+    if (phase === 'won') {
+      speakText(gt.winSpeech);
+      logGameResult({ gameType: 'fish-trace', difficulty: level, accuracy: 100 });
+    }
+    if (phase === 'lost') {
+      speakText(gt.loseSpeech);
+      logGameResult({ gameType: 'fish-trace', difficulty: level, accuracy: 0, completed: false });
+    }
   }, [phase, speakText, gt]);
 
   // Highlight -> Swim

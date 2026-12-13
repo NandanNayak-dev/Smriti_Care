@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CopyCheck, Palette, LayoutGrid, Route, Zap, Fish, Footprints, Volume2, VolumeX, RefreshCw } from 'lucide-react';
+import { CopyCheck, Palette, LayoutGrid, Route, Zap, Fish, Footprints, Volume2, VolumeX, RefreshCw, Bell } from 'lucide-react';
 import appIcon from '@/appicon.png';
 import { api } from '@/lib/api';
 import { LANGUAGE_LABELS } from '@/lib/i18n';
@@ -32,11 +32,13 @@ const GAME_ICON_STYLES = {
 };
 const GAME_IDS = ['match-pairs', 'color-sequence', 'memory-blocks', 'path-match', 'quick-tap', 'fish-trace', 'frog-leap'];
 export default function PatientHomePage() {
-    const { lang, setLang, voiceEnabled, setVoiceEnabled, t } = useLanguage();
+    const { lang, setLang, voiceEnabled, setVoiceEnabled, t, speakText } = useLanguage();
     const [caregiver, setCaregiver] = useState(null);
     const [patient, setPatient] = useState(null);
     const [activeGame, setActiveGame] = useState(null);
     const [checkingStatus, setCheckingStatus] = useState(false);
+    const [incomingReminder, setIncomingReminder] = useState(null);
+    const [memories, setMemories] = useState([]);
 
     const refreshStatus = async (patientId) => {
         setCheckingStatus(true);
@@ -44,7 +46,10 @@ export default function PatientHomePage() {
             const res = await api.getPatientDetails(patientId);
             if (res.patient) {
                 setPatient(res.patient);
-                localStorage.setItem('SmritiCare_patient', JSON.stringify(res.patient));
+                localStorage.setItem('smrithicare_patient', JSON.stringify(res.patient));
+            }
+            if (res.memories) {
+                setMemories(res.memories);
             }
         }
         catch {
@@ -56,8 +61,8 @@ export default function PatientHomePage() {
     };
 
     useEffect(() => {
-        const cRaw = localStorage.getItem('SmritiCare_caregiver');
-        const pRaw = localStorage.getItem('SmritiCare_patient');
+        const cRaw = localStorage.getItem('smrithicare_caregiver');
+        const pRaw = localStorage.getItem('smrithicare_patient');
         if (cRaw)
             setCaregiver(JSON.parse(cRaw));
         if (pRaw) {
@@ -68,6 +73,37 @@ export default function PatientHomePage() {
             }
         }
     }, []);
+    useEffect(() => {
+        if (!patient?.id || patient.status !== 'approved')
+            return;
+        const source = new EventSource(`/api/patients/${encodeURIComponent(patient.id)}/events`);
+        source.onmessage = async (event) => {
+            try {
+                const payload = JSON.parse(event.data);
+                if (payload.type === 'memory' && payload.memory) {
+                    setMemories((prev) => [payload.memory, ...prev]);
+                }
+                if (payload.type === 'reminder' && payload.reminder) {
+                    let spokenLabel = payload.reminder.label;
+                    if (lang !== 'en') {
+                        try {
+                            const tr = await api.translate(spokenLabel, lang);
+                            if (tr?.translated) spokenLabel = tr.translated;
+                        }
+                        catch {
+                            // fallback to original
+                        }
+                    }
+                    setIncomingReminder({ ...payload.reminder, label: spokenLabel });
+                    speakText(spokenLabel);
+                }
+            }
+            catch {
+                // ignore
+            }
+        };
+        return () => source.close();
+    }, [patient?.id, patient?.status, lang, speakText]);
     const renderGame = () => {
         const back = () => setActiveGame(null);
         switch (activeGame) {
@@ -90,6 +126,29 @@ export default function PatientHomePage() {
         }
     };
     return (<main className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col bg-canvas px-5 pt-4 pb-10">
+      {incomingReminder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border-2 border-amber-400 bg-white p-6 text-center shadow-2xl">
+            <span className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+              <Bell className="h-7 w-7" />
+            </span>
+            <p className="mt-3 text-xs font-bold uppercase tracking-wider text-amber-700">
+              Reminder from {caregiver?.displayName || 'Caregiver'}
+            </p>
+            <h2 className="mt-2 text-2xl font-bold text-ink">{incomingReminder.label}</h2>
+            {incomingReminder.timeOfDay && (
+              <p className="mt-1 text-sm text-ink-muted">{incomingReminder.timeOfDay}</p>
+            )}
+            <button
+              type="button"
+              onClick={() => setIncomingReminder(null)}
+              className="mt-6 min-h-12 w-full rounded-control bg-primary px-6 py-2.5 text-base font-bold text-ink-inverse hover:bg-primary-dark"
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      )}
       <header className="flex min-h-16 flex-wrap items-center justify-between gap-3">
         <p className="flex items-center gap-2.5 text-xl font-medium text-ink">
           <img src={appIcon} alt="" className="h-7 w-7"/>
@@ -169,6 +228,34 @@ export default function PatientHomePage() {
                 </button>);
             })}
           </section>
+
+          {memories.length > 0 && (
+            <section className="mt-8 rounded-2xl border border-line200/80 bg-surface-card p-6 shadow-sm">
+              <h2 className="text-2xl font-medium text-ink">Memory Bank</h2>
+              <p className="mt-1 text-sm text-ink-muted">Tap a memory card to hear it read aloud.</p>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                {memories.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => speakText(`${m.title}. ${m.description || ''}`)}
+                    className="overflow-hidden rounded-xl border border-line200 bg-white text-left shadow-xs transition hover:border-primary/50 hover:shadow-md"
+                  >
+                    {m.photoDataUrl && (
+                      <img src={m.photoDataUrl} alt={m.title} className="h-44 w-full object-cover" />
+                    )}
+                    <div className="p-4">
+                      <span className="rounded-full bg-violet-100 px-2.5 py-0.5 text-xs font-bold text-violet-800">
+                        {m.category}
+                      </span>
+                      <h3 className="mt-2 text-lg font-bold text-ink">{m.title}</h3>
+                      {m.description && <p className="mt-1 text-sm text-ink-muted">{m.description}</p>}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
         </>)}
     </main>);
 }

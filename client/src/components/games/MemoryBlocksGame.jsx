@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { logGameResult } from '@/lib/api';
 import { useLanguage } from '@/lib/LanguageContext';
 const GRID_SIZE = 16;
 function pickBlocks(count) {
@@ -33,10 +34,14 @@ export default function MemoryBlocksGame({ onBack }) {
         }
         if (phase === 'guess')
             speakText(gt.guessSpeech);
-        if (phase === 'won')
+        if (phase === 'won') {
             speakText(gt.winSpeech);
-        if (phase === 'lost')
+            logGameResult({ gameType: 'memory-blocks', difficulty: level, accuracy: 100 });
+        }
+        if (phase === 'lost') {
             speakText(gt.loseSpeech);
+            logGameResult({ gameType: 'memory-blocks', difficulty: level, accuracy: 0, completed: false });
+        }
     }, [phase, targets, speakText, gt]);
     const startRound = (nextLevel) => {
         setLevel(nextLevel);

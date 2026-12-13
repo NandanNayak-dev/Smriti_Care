@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { logGameResult } from '@/lib/api';
 import { useLanguage } from '@/lib/LanguageContext';
 const SYMBOLS = ['🌸', '🌻', '🍎', '🦋', '🌙', '⭐', '🎵', '🍀'];
 function createDeck() {
@@ -22,8 +23,10 @@ export default function MatchPairsGame({ onBack }) {
         speakText(gt.startSpeech);
     }, [speakText, gt.startSpeech]);
     useEffect(() => {
-        if (won)
+        if (won) {
             speakText(gt.winSpeech);
+            logGameResult({ gameType: 'match-pairs', difficulty: 1, accuracy: 100 });
+        }
     }, [won, speakText, gt.winSpeech]);
     useEffect(() => {
         if (selected.length !== 2)

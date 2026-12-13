@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Settings } from 'lucide-react';
+import { logGameResult } from '@/lib/api';
 import { useLanguage } from '@/lib/LanguageContext';
 
 const PAD_POSITIONS = [
@@ -49,7 +50,13 @@ export default function FrogLeapGame({ onBack }) {
 
   useEffect(() => {
     if (phase === 'show' && showStep === 0) speakText(gt.startSpeech);
-    if (phase === 'won') speakText(gt.winSpeech);
+    if (phase === 'won') {
+      speakText(gt.winSpeech);
+      logGameResult({ gameType: 'frog-leap', difficulty: level, accuracy: 100 });
+    }
+    if (phase === 'lost') {
+      logGameResult({ gameType: 'frog-leap', difficulty: level, accuracy: 0, completed: false });
+    }
   }, [phase, showStep, speakText, gt]);
 
   useEffect(() => {

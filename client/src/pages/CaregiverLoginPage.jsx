@@ -19,8 +19,8 @@ export default function CaregiverLoginPage() {
             const res = mode === 'signup'
                 ? await api.signup({ displayName: name, email, password })
                 : await api.login({ email, password });
-            localStorage.setItem('SmritiCare_token', res.token);
-            localStorage.setItem('SmritiCare_caregiver', JSON.stringify(res.caregiver));
+            localStorage.setItem('smrithicare_token', res.token);
+            localStorage.setItem('smrithicare_caregiver', JSON.stringify(res.caregiver));
             navigate('/caregiver/dashboard');
         }
         catch (err) {

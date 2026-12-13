@@ -1,5 +1,5 @@
 async function request(path, options) {
-    const token = localStorage.getItem('SmritiCare_token');
+    const token = localStorage.getItem('smrithicare_token');
     const res = await fetch(path, {
         ...options,
         headers: {
@@ -52,8 +52,47 @@ export const api = {
         body: JSON.stringify(body),
     }),
     getPatientDetails: (id) => request(`/api/patients/${encodeURIComponent(id)}`),
+    addMemory: (patientId, body) => request('/api/memories', {
+        method: 'POST',
+        body: JSON.stringify({ patientId, ...body }),
+    }),
+    sendReminder: (body) => request('/api/reminders', {
+        method: 'POST',
+        body: JSON.stringify(body),
+    }),
+    recordTelemetry: (body) => request('/api/telemetry', {
+        method: 'POST',
+        body: JSON.stringify(body),
+    }),
     chat: (body) => request('/api/chat', {
         method: 'POST',
         body: JSON.stringify(body),
     }),
+    translate: (text, lang) => request('/api/translate', {
+        method: 'POST',
+        body: JSON.stringify({ text, lang }),
+    }),
 };
+export function logGameResult({ gameType, difficulty = 1, accuracy = 100, reactionTimeMs = 0, completed = true }) {
+    try {
+        const raw = localStorage.getItem('smrithicare_patient');
+        if (!raw)
+            return;
+        const patient = JSON.parse(raw);
+        if (!patient?.id)
+            return;
+        api.recordTelemetry({
+            sessionId: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
+            patientId: patient.id,
+            gameType,
+            difficulty,
+            accuracy,
+            reactionTimeMs,
+            completed,
+            recordedAt: new Date().toISOString(),
+        }).catch(() => { });
+    }
+    catch {
+        // ignore
+    }
+}

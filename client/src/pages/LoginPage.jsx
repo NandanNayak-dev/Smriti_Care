@@ -23,9 +23,9 @@ export default function LoginPage() {
         setBusy(true);
         try {
             const res = await api.connectPatient(keyInput, patientName.trim());
-            localStorage.setItem('SmritiCare_caregiver', JSON.stringify(res.caregiver));
+            localStorage.setItem('smrithicare_caregiver', JSON.stringify(res.caregiver));
             if (res.patient) {
-                localStorage.setItem('SmritiCare_patient', JSON.stringify(res.patient));
+                localStorage.setItem('smrithicare_patient', JSON.stringify(res.patient));
             }
             navigate('/app');
         }

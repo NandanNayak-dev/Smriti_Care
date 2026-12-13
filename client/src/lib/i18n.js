@@ -8,42 +8,63 @@ const SPEECH_LOCALES = {
     hi: 'hi-IN',
     kn: 'kn-IN',
 };
+let cachedVoices = [];
+if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+    cachedVoices = window.speechSynthesis.getVoices();
+    window.speechSynthesis.onvoiceschanged = () => {
+        cachedVoices = window.speechSynthesis.getVoices();
+    };
+}
 function pickVoice(locale) {
-    const voices = window.speechSynthesis.getVoices();
+    const voices = cachedVoices.length ? cachedVoices : window.speechSynthesis.getVoices();
     if (!voices.length)
         return null;
-    const langPrefix = locale.split('-')[0].toLowerCase();
-    return (voices.find((v) => v.lang.toLowerCase() === locale.toLowerCase()) ||
-        voices.find((v) => v.lang.toLowerCase().startsWith(`${langPrefix}-`)) ||
-        voices.find((v) => v.lang.toLowerCase().startsWith(langPrefix)) ||
-        null);
+    const lowerLocale = locale.toLowerCase();
+    const langPrefix = lowerLocale.split('-')[0];
+    const exactMatches = voices.filter((v) => v.lang.toLowerCase() === lowerLocale);
+    const prefixMatches = voices.filter((v) => v.lang.toLowerCase().startsWith(langPrefix));
+    const pool = exactMatches.length ? exactMatches : prefixMatches;
+    if (!pool.length)
+        return null;
+    return (pool.find((v) => /google|microsoft|natural/i.test(v.name)) ||
+        pool[0]);
 }
+let activeAudio = null;
+
 export function speak(text, lang, onEnd) {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    if (typeof window === 'undefined') {
         onEnd?.();
         return;
     }
-    window.speechSynthesis.cancel();
-    const locale = SPEECH_LOCALES[lang];
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = locale;
-    const voice = pickVoice(locale);
-    if (voice) {
-        utterance.voice = voice;
+    if (activeAudio) {
+        activeAudio.onended = null;
+        activeAudio.onerror = null;
+        activeAudio.pause();
+        activeAudio.src = '';
+        activeAudio = null;
     }
-    utterance.rate = 0.95;
-    if (onEnd) {
-        let called = false;
-        const finish = () => {
-            if (called)
-                return;
-            called = true;
-            onEnd();
-        };
-        utterance.onend = finish;
-        utterance.onerror = finish;
+    if ('speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
     }
-    window.speechSynthesis.speak(utterance);
+    let called = false;
+    const finish = () => {
+        if (called)
+            return;
+        called = true;
+        onEnd?.();
+    };
+    const audio = new Audio(`/api/tts?lang=${encodeURIComponent(lang)}&text=${encodeURIComponent(text)}`);
+    activeAudio = audio;
+    audio.onended = finish;
+    audio.onerror = () => {
+        if (activeAudio !== audio)
+            return;
+        finish();
+    };
+    audio.play().catch(() => {
+        if (activeAudio === audio)
+            finish();
+    });
 }
 export const TRANSLATIONS = {
     en: {

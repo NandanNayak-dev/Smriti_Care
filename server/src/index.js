@@ -68,6 +68,71 @@ app.post('/api/chat', async (req, res) => {
         res.status(500).json({ error: 'Failed to reach AI assistant.' });
     }
 });
+app.post('/api/translate', async (req, res) => {
+    try {
+        const { text, lang } = req.body;
+        if (!text || !lang || lang === 'en') {
+            res.json({ translated: text || '' });
+            return;
+        }
+        const apiKey = process.env.GROQ_API_KEY;
+        if (!apiKey) {
+            res.json({ translated: text });
+            return;
+        }
+        const targetLang = lang === 'hi' ? 'Hindi' : lang === 'kn' ? 'Kannada' : 'English';
+        const groqRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${apiKey}`,
+            },
+            body: JSON.stringify({
+                model: 'openai/gpt-oss-20b',
+                messages: [
+                    {
+                        role: 'system',
+                        content: `Translate the following short caregiver reminder into natural ${targetLang}. Return ONLY the translated sentence, nothing else.`,
+                    },
+                    { role: 'user', content: String(text) },
+                ],
+                temperature: 0.2,
+                max_tokens: 120,
+            }),
+        });
+        const data = await groqRes.json();
+        const translated = data.choices?.[0]?.message?.content?.trim() || text;
+        res.json({ translated });
+    }
+    catch {
+        res.json({ translated: req.body?.text || '' });
+    }
+});
+app.get('/api/tts', async (req, res) => {
+    try {
+        const text = String(req.query.text || '').trim();
+        const lang = String(req.query.lang || 'en');
+        if (!text) {
+            res.status(400).end();
+            return;
+        }
+        const tl = lang === 'hi' ? 'hi' : lang === 'kn' ? 'kn' : 'en';
+        const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=tw-ob&tl=${tl}&q=${encodeURIComponent(text.slice(0, 200))}`;
+        const ttsRes = await fetch(url, {
+            headers: { 'User-Agent': 'Mozilla/5.0' },
+        });
+        if (!ttsRes.ok) {
+            res.status(502).end();
+            return;
+        }
+        res.setHeader('Content-Type', 'audio/mpeg');
+        const buf = Buffer.from(await ttsRes.arrayBuffer());
+        res.send(buf);
+    }
+    catch {
+        res.status(500).end();
+    }
+});
 // Auth: Caregiver Sign Up
 app.post('/api/auth/signup', async (req, res) => {
     try {
@@ -237,12 +302,47 @@ app.get('/api/patients/:id', async (req, res) => {
     const telemetry = await TelemetryEventModel.find({ patientId: patient.id }).sort({ recordedAt: -1 }).limit(50);
     res.json({ patient, reminders, memories, sessions, telemetry });
 });
+// SSE streams per patientId for instant reminders
+const patientStreams = new Map();
+function pushToPatient(patientId, payload) {
+    const streams = patientStreams.get(patientId);
+    if (!streams)
+        return;
+    const data = `data: ${JSON.stringify(payload)}\n\n`;
+    for (const res of streams) {
+        res.write(data);
+    }
+}
+app.get('/api/patients/:id/events', (req, res) => {
+    const patientId = req.params.id;
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders?.();
+    res.write(`data: ${JSON.stringify({ type: 'connected' })}\n\n`);
+    if (!patientStreams.has(patientId)) {
+        patientStreams.set(patientId, new Set());
+    }
+    patientStreams.get(patientId).add(res);
+    const heartbeat = setInterval(() => {
+        res.write(': ping\n\n');
+    }, 25000);
+    req.on('close', () => {
+        clearInterval(heartbeat);
+        patientStreams.get(patientId)?.delete(res);
+    });
+});
 // Reminders
 app.post('/api/reminders', async (req, res) => {
     const reminder = await ReminderScheduleModel.create({
         id: req.body.id || crypto.randomUUID(),
-        ...req.body,
+        patientId: req.body.patientId,
+        type: req.body.type || 'instant',
+        label: req.body.label,
+        timeOfDay: req.body.timeOfDay || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        isActive: true,
     });
+    pushToPatient(reminder.patientId, { type: 'reminder', reminder });
     res.status(201).json({ reminder });
 });
 // Memory Bank
@@ -251,6 +351,7 @@ app.post('/api/memories', async (req, res) => {
         id: req.body.id || crypto.randomUUID(),
         ...req.body,
     });
+    pushToPatient(memory.patientId, { type: 'memory', memory });
     res.status(201).json({ memory });
 });
 // Telemetry & Game Sessions
