@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CopyCheck, Palette, LayoutGrid, Route, Zap, Fish, Footprints, Volume2, VolumeX, RefreshCw, Bell } from 'lucide-react';
+import { CopyCheck, Palette, LayoutGrid, Route, Zap, Fish, Footprints, Volume2, VolumeX, RefreshCw, Bell, Flame } from 'lucide-react';
 import appIcon from '@/appicon.png';
 import { api } from '@/lib/api';
 import { LANGUAGE_LABELS } from '@/lib/i18n';
@@ -169,6 +169,13 @@ export default function PatientHomePage() {
             {voiceEnabled ? t.voiceOn : t.voiceOff}
           </button>
 
+          <Link
+            to="/app/activity"
+            className="inline-flex items-center gap-1.5 rounded-control border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-100"
+          >
+            <Flame className="h-4 w-4" />
+            Activity
+          </Link>
           <Link to="/caregiver/dashboard" className="rounded-control px-3 py-1.5 text-sm font-bold text-ink-muted underline underline-offset-4 hover:bg-surface-muted hover:text-ink">
             {caregiver?.displayName ? `${t.caregiver}: ${caregiver.displayName}` : t.caregiver}
           </Link>

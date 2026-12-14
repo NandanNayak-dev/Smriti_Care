@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BarChart3, Bell, Image, Plus, Send, X } from 'lucide-react';
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { BarChart3, Bell, Flame, Image, Plus, Send, X } from 'lucide-react';
+import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import appIcon from '@/appicon.png';
 import { api } from '@/lib/api';
 
@@ -13,6 +13,16 @@ const GAME_LABELS = {
   'quick-tap': 'Quick Tap',
   'fish-trace': 'Fish Trace',
   'frog-leap': 'Frog Leap',
+};
+
+const GAME_COLORS = {
+  'match-pairs': '#e11d48',
+  'color-sequence': '#7c3aed',
+  'memory-blocks': '#f59e0b',
+  'path-match': '#0f766e',
+  'quick-tap': '#eab308',
+  'fish-trace': '#0284c7',
+  'frog-leap': '#16a34a',
 };
 
 export default function CaregiverDashboardPage() {
@@ -131,25 +141,59 @@ export default function CaregiverDashboardPage() {
     }
   };
 
+  // Build GitHub-style 12-week (84 days) activity grid & streaks
+  const countsByDay = new Map();
+  telemetry.forEach((item) => {
+    if (!item.recordedAt) return;
+    const dayKey = new Date(item.recordedAt).toISOString().slice(0, 10);
+    countsByDay.set(dayKey, (countsByDay.get(dayKey) || 0) + 1);
+  });
+
+  const today = new Date();
+  const days84 = Array.from({ length: 84 }, (_, i) => {
+    const d = new Date(today);
+    d.setDate(today.getDate() - (83 - i));
+    const key = d.toISOString().slice(0, 10);
+    return { key, count: countsByDay.get(key) || 0 };
+  });
+
+  let currentStreak = 0;
+  for (let i = days84.length - 1; i >= 0; i--) {
+    if (days84[i].count > 0) {
+      currentStreak++;
+    } else if (i < days84.length - 1) {
+      break;
+    }
+  }
+
+  let longestStreak = 0;
+  let running = 0;
+  for (const d of days84) {
+    if (d.count > 0) {
+      running++;
+      if (running > longestStreak) longestStreak = running;
+    } else {
+      running = 0;
+    }
+  }
+
+  const weeks = Array.from({ length: 12 }, (_, w) => days84.slice(w * 7, w * 7 + 7));
+
   if (!caregiver) return null;
 
   const totalGames = telemetry.length;
+  const clearedCount = telemetry.filter((t) => (t.accuracy ?? 0) >= 100).length;
+  const fumbledCount = totalGames - clearedCount;
   const avgAccuracy =
     totalGames > 0 ? Math.round(telemetry.reduce((sum, t) => sum + (t.accuracy || 0), 0) / totalGames) : 0;
-  const reactionEntries = telemetry.filter((t) => t.reactionTimeMs > 0);
-  const avgReaction =
-    reactionEntries.length > 0
-      ? Math.round(reactionEntries.reduce((sum, t) => sum + t.reactionTimeMs, 0) / reactionEntries.length)
-      : 0;
 
-  const chartData = [...telemetry]
-    .slice(0, 12)
-    .reverse()
-    .map((item, idx) => ({
-      name: `${GAME_LABELS[item.gameType] || item.gameType} #${idx + 1}`,
-      accuracy: item.accuracy ?? 0,
-      level: item.difficulty ?? 1,
-    }));
+  // Build chronological multi-line data: each attempt has a key for its gameType
+  const chronological = [...telemetry].slice(0, 20).reverse();
+  const activeGameTypes = Array.from(new Set(chronological.map((item) => item.gameType)));
+  const chartData = chronological.map((item, idx) => ({
+    name: `#${idx + 1} (Lv ${item.difficulty ?? 1})`,
+    [item.gameType]: item.accuracy ?? 0,
+  }));
 
   return (
     <div className="flex min-h-dvh bg-surface text-ink">
@@ -438,18 +482,20 @@ export default function CaregiverDashboardPage() {
                 <div className="mt-6 space-y-6">
                   <div className="grid gap-4 sm:grid-cols-3">
                     <div className="rounded-xl border border-line200 bg-surface-muted/40 p-4">
-                      <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">Games Played</p>
+                      <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">Total Attempts</p>
                       <p className="mt-1 text-2xl font-bold text-ink">{totalGames}</p>
                     </div>
                     <div className="rounded-xl border border-line200 bg-surface-muted/40 p-4">
-                      <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">Avg Accuracy</p>
-                      <p className="mt-1 text-2xl font-bold text-primary-dark">{avgAccuracy}%</p>
+                      <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">Cleared / Fumbled</p>
+                      <p className="mt-1 text-xl font-bold text-ink">
+                        <span className="text-emerald-700">{clearedCount} Cleared</span>
+                        {' · '}
+                        <span className="text-rose-600">{fumbledCount} Fumbled</span>
+                      </p>
                     </div>
                     <div className="rounded-xl border border-line200 bg-surface-muted/40 p-4">
-                      <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">Avg Reaction Time</p>
-                      <p className="mt-1 text-2xl font-bold text-ink">
-                        {avgReaction > 0 ? `${avgReaction} ms` : '—'}
-                      </p>
+                      <p className="text-xs font-bold uppercase tracking-wider text-ink-muted">Overall Accuracy</p>
+                      <p className="mt-1 text-2xl font-bold text-primary-dark">{avgAccuracy}%</p>
                     </div>
                   </div>
 
@@ -461,14 +507,68 @@ export default function CaregiverDashboardPage() {
                     <>
                       <div className="h-72 w-full rounded-xl border border-line200 bg-white p-4">
                         <ResponsiveContainer width="100%" height="100%">
-                          <BarChart data={chartData}>
+                          <LineChart data={chartData}>
                             <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
                             <XAxis dataKey="name" tick={{ fontSize: 12 }} />
                             <YAxis domain={[0, 100]} unit="%" tick={{ fontSize: 12 }} />
                             <Tooltip />
-                            <Bar dataKey="accuracy" name="Accuracy (%)" fill="#0f766e" radius={[6, 6, 0, 0]} />
-                          </BarChart>
+                            <Legend />
+                            {activeGameTypes.map((gameType) => (
+                              <Line
+                                key={gameType}
+                                type="monotone"
+                                dataKey={gameType}
+                                name={GAME_LABELS[gameType] || gameType}
+                                stroke={GAME_COLORS[gameType] || '#0f766e'}
+                                strokeWidth={2.5}
+                                dot={{ r: 4 }}
+                                connectNulls
+                              />
+                            ))}
+                          </LineChart>
                         </ResponsiveContainer>
+                      </div>
+
+                      <div className="rounded-xl border border-line200 bg-white p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <div>
+                            <h3 className="text-base font-bold text-ink">Daily Activity &amp; Streaks</h3>
+                            <p className="text-xs text-ink-muted">Last 12 weeks of game activity</p>
+                          </div>
+                          <div className="flex items-center gap-4 text-sm font-bold">
+                            <span className="inline-flex items-center gap-1.5 text-amber-600">
+                              <Flame className="h-4 w-4" />
+                              Current Streak: {currentStreak} {currentStreak === 1 ? 'day' : 'days'}
+                            </span>
+                            <span className="text-emerald-700">
+                              Best: {longestStreak} {longestStreak === 1 ? 'day' : 'days'}
+                            </span>
+                          </div>
+                        </div>
+
+                        <div className="mt-4 flex gap-1.5 overflow-x-auto pb-1">
+                          {weeks.map((week, wIdx) => (
+                            <div key={wIdx} className="flex flex-col gap-1.5">
+                              {week.map((day) => {
+                                const color =
+                                  day.count === 0
+                                    ? 'bg-slate-100'
+                                    : day.count <= 2
+                                      ? 'bg-emerald-200'
+                                      : day.count <= 4
+                                        ? 'bg-emerald-400'
+                                        : 'bg-emerald-600';
+                                return (
+                                  <div
+                                    key={day.key}
+                                    title={`${day.key}: ${day.count} ${day.count === 1 ? 'game' : 'games'}`}
+                                    className={`h-4 w-4 rounded-xs border border-black/5 ${color}`}
+                                  />
+                                );
+                              })}
+                            </div>
+                          ))}
+                        </div>
                       </div>
 
                       <div className="overflow-x-auto">

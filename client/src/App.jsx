@@ -6,6 +6,7 @@ import LoginPage from './pages/LoginPage';
 import CaregiverLoginPage from './pages/CaregiverLoginPage';
 import CaregiverDashboardPage from './pages/CaregiverDashboardPage';
 import PatientHomePage from './pages/PatientHomePage';
+import PatientActivityPage from './pages/PatientActivityPage';
 export default function App() {
     return (<LanguageProvider>
       <BrowserRouter>
@@ -15,6 +16,7 @@ export default function App() {
           <Route path="/caregiver/login" element={<CaregiverLoginPage />}/>
           <Route path="/caregiver/dashboard" element={<CaregiverDashboardPage />}/>
           <Route path="/app" element={<PatientHomePage />}/>
+          <Route path="/app/activity" element={<PatientActivityPage />}/>
           <Route path="*" element={<Navigate to="/" replace/>}/>
         </Routes>
         <ChatBot />
