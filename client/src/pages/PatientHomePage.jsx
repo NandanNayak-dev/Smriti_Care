@@ -190,9 +190,9 @@ export default function PatientHomePage() {
             <Flame className="h-4 w-4" />
             Activity
           </Link>
-          <Link to="/caregiver/dashboard" className="rounded-control px-3 py-1.5 text-sm font-bold text-ink-muted underline underline-offset-4 hover:bg-surface-muted hover:text-ink">
+          <span className="rounded-control px-3 py-1.5 text-sm font-bold text-ink-muted">
             {caregiver?.displayName ? `${t.caregiver}: ${caregiver.displayName}` : t.caregiver}
-          </Link>
+          </span>
         </div>
       </header>
 

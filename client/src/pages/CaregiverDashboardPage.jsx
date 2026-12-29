@@ -57,8 +57,9 @@ export default function CaregiverDashboardPage() {
   const [musicError, setMusicError] = useState('');
 
   useEffect(() => {
+    const token = localStorage.getItem('smrithicare_token');
     const raw = localStorage.getItem('smrithicare_caregiver');
-    if (!raw) {
+    if (!token || !raw) {
       navigate('/caregiver/login');
       return;
     }
