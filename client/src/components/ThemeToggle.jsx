@@ -24,7 +24,7 @@ export default function ThemeToggle() {
       onClick={() => setDark((d) => !d)}
       title={dark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
       aria-label={dark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
-      className="fixed left-5 bottom-5 z-50 flex h-12 w-12 items-center justify-center rounded-full border border-line200 bg-surface-card text-ink shadow-lg transition hover:scale-105"
+      className="fixed right-40 bottom-5 z-50 flex h-12 w-12 items-center justify-center rounded-full border border-line200 bg-surface-card text-ink shadow-lg transition hover:scale-105"
     >
       {dark ? <Sun className="h-5 w-5 text-amber-400" /> : <Moon className="h-5 w-5 text-slate-700" />}
     </button>
