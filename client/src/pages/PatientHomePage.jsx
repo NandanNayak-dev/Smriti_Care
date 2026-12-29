@@ -74,18 +74,25 @@ export default function PatientHomePage() {
         }
     }, []);
     useEffect(() => {
-        if (!patient?.id || patient.status !== 'approved')
+        if (!patient?.id)
             return;
         const source = new EventSource(`/api/patients/${encodeURIComponent(patient.id)}/events`);
         source.onmessage = async (event) => {
             try {
                 const payload = JSON.parse(event.data);
+                if (payload.type === 'status' && payload.patient) {
+                    setPatient(payload.patient);
+                    localStorage.setItem('smrithicare_patient', JSON.stringify(payload.patient));
+                    if (payload.status !== 'approved') {
+                        setActiveGame(null);
+                    }
+                }
                 if (payload.type === 'memory' && payload.memory) {
                     setMemories((prev) => [payload.memory, ...prev]);
                 }
                 if (payload.type === 'reminder' && payload.reminder) {
                     let spokenLabel = payload.reminder.label;
-                    if (lang !== 'en') {
+                    if (!payload.reminder.audioDataUrl && lang !== 'en') {
                         try {
                             const tr = await api.translate(spokenLabel, lang);
                             if (tr?.translated) spokenLabel = tr.translated;
@@ -95,7 +102,9 @@ export default function PatientHomePage() {
                         }
                     }
                     setIncomingReminder({ ...payload.reminder, label: spokenLabel });
-                    speakText(spokenLabel);
+                    if (!payload.reminder.audioDataUrl) {
+                        speakText(spokenLabel);
+                    }
                 }
             }
             catch {
@@ -103,7 +112,7 @@ export default function PatientHomePage() {
             }
         };
         return () => source.close();
-    }, [patient?.id, patient?.status, lang, speakText]);
+    }, [patient?.id, lang, speakText]);
     const renderGame = () => {
         const back = () => setActiveGame(null);
         switch (activeGame) {
@@ -136,6 +145,11 @@ export default function PatientHomePage() {
               Reminder from {caregiver?.displayName || 'Caregiver'}
             </p>
             <h2 className="mt-2 text-2xl font-bold text-ink">{incomingReminder.label}</h2>
+            {incomingReminder.audioDataUrl && (
+              <div className="mt-4">
+                <audio controls src={incomingReminder.audioDataUrl} className="mx-auto h-10 w-full" />
+              </div>
+            )}
             {incomingReminder.timeOfDay && (
               <p className="mt-1 text-sm text-ink-muted">{incomingReminder.timeOfDay}</p>
             )}

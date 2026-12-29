@@ -30,6 +30,7 @@ const reminderScheduleSchema = new Schema({
     timeOfDay: { type: String, required: true },
     daysOfWeek: { type: [Number], default: [0, 1, 2, 3, 4, 5, 6] },
     isActive: { type: Boolean, default: true },
+    audioDataUrl: { type: String, default: null },
 }, { timestamps: true });
 const memoryBankEntrySchema = new Schema({
     id: { type: String, required: true, unique: true, index: true },
@@ -73,6 +74,12 @@ const familyNoteSchema = new Schema({
     message: { type: String, required: true },
     surfaced: { type: Boolean, default: false },
 }, { timestamps: true });
+const musicTrackSchema = new Schema({
+    id: { type: String, required: true, unique: true, index: true },
+    patientId: { type: String, required: true, index: true },
+    title: { type: String, required: true },
+    audioDataUrl: { type: String, required: true },
+}, { timestamps: true });
 export const CaregiverModel = mongoose.model('Caregiver', caregiverSchema);
 export const PatientModel = mongoose.model('Patient', patientSchema);
 export const ReminderScheduleModel = mongoose.model('ReminderSchedule', reminderScheduleSchema);
@@ -81,3 +88,4 @@ export const GameSessionModel = mongoose.model('GameSession', gameSessionSchema)
 export const TelemetryEventModel = mongoose.model('TelemetryEvent', telemetryEventSchema);
 export const AlertModel = mongoose.model('Alert', alertSchema);
 export const FamilyNoteModel = mongoose.model('FamilyNote', familyNoteSchema);
+export const MusicTrackModel = mongoose.model('MusicTrack', musicTrackSchema);

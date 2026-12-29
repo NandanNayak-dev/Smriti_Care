@@ -56,6 +56,14 @@ export const api = {
         method: 'POST',
         body: JSON.stringify({ patientId, ...body }),
     }),
+    getMusic: (patientId) => request(`/api/patients/${encodeURIComponent(patientId)}/music`),
+    addMusic: (patientId, body) => request('/api/music', {
+        method: 'POST',
+        body: JSON.stringify({ patientId, ...body }),
+    }),
+    deleteMusic: (id) => request(`/api/music/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+    }),
     sendReminder: (body) => request('/api/reminders', {
         method: 'POST',
         body: JSON.stringify(body),

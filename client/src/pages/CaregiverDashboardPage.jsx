@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BarChart3, Bell, Flame, Image, Plus, Send, X } from 'lucide-react';
+import { BarChart3, Bell, Flame, Image, Mic, Music, Plus, Send, Square, Trash2, X } from 'lucide-react';
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import appIcon from '@/appicon.png';
 import { api } from '@/lib/api';
@@ -35,6 +35,10 @@ export default function CaregiverDashboardPage() {
   const [loadingProgress, setLoadingProgress] = useState(false);
   const [reminderTarget, setReminderTarget] = useState(null);
   const [reminderText, setReminderText] = useState('');
+  const [reminderAudio, setReminderAudio] = useState('');
+  const [recordingFor, setRecordingFor] = useState(null); // 'reminder' | 'music' | null
+  const mediaRecorderRef = useRef(null);
+  const chunksRef = useRef([]);
   const [sendingReminder, setSendingReminder] = useState(false);
   const [reminderSentMsg, setReminderSentMsg] = useState('');
   const [memoryTarget, setMemoryTarget] = useState(null);
@@ -45,6 +49,12 @@ export default function CaregiverDashboardPage() {
   const [memoryPhoto, setMemoryPhoto] = useState('');
   const [savingMemory, setSavingMemory] = useState(false);
   const [memoryError, setMemoryError] = useState('');
+  const [musicTarget, setMusicTarget] = useState(null);
+  const [tracks, setTracks] = useState([]);
+  const [musicTitle, setMusicTitle] = useState('');
+  const [musicAudio, setMusicAudio] = useState('');
+  const [savingMusic, setSavingMusic] = useState(false);
+  const [musicError, setMusicError] = useState('');
 
   useEffect(() => {
     const raw = localStorage.getItem('smrithicare_caregiver');
@@ -80,19 +90,56 @@ export default function CaregiverDashboardPage() {
     }
   };
 
+  const startRecording = async (target) => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      chunksRef.current = [];
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunksRef.current.push(e.data);
+      };
+      recorder.onstop = () => {
+        const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
+        const reader = new FileReader();
+        reader.onload = () => {
+          if (typeof reader.result === 'string') {
+            if (target === 'reminder') setReminderAudio(reader.result);
+            if (target === 'music') setMusicAudio(reader.result);
+          }
+        };
+        reader.readAsDataURL(blob);
+        stream.getTracks().forEach((t) => t.stop());
+      };
+      recorder.start();
+      mediaRecorderRef.current = recorder;
+      setRecordingFor(target);
+    } catch {
+      // microphone permission denied or unavailable
+    }
+  };
+
+  const stopRecording = () => {
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+      mediaRecorderRef.current.stop();
+    }
+    setRecordingFor(null);
+  };
+
   const handleSendReminder = async (e) => {
     e.preventDefault();
-    if (!reminderTarget || !reminderText.trim()) return;
+    if (!reminderTarget || (!reminderText.trim() && !reminderAudio)) return;
     setSendingReminder(true);
     setReminderSentMsg('');
     try {
       await api.sendReminder({
         patientId: reminderTarget.id,
-        label: reminderText.trim(),
+        label: reminderText.trim() || 'Voice Reminder',
         type: 'instant',
+        audioDataUrl: reminderAudio || null,
       });
       setReminderSentMsg(`Reminder sent to ${reminderTarget.displayName}!`);
       setReminderText('');
+      setReminderAudio('');
     } finally {
       setSendingReminder(false);
     }
@@ -138,6 +185,56 @@ export default function CaregiverDashboardPage() {
       setMemoryError(err instanceof Error ? err.message : 'Could not save memory.');
     } finally {
       setSavingMemory(false);
+    }
+  };
+
+  const openMusicPanel = async (patient) => {
+    setMusicTarget(patient);
+    setMusicError('');
+    try {
+      const res = await api.getMusic(patient.id);
+      setTracks(res.tracks || []);
+    } catch {
+      setTracks([]);
+    }
+  };
+
+  const handleAudioSelect = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') setMusicAudio(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleAddMusic = async (e) => {
+    e.preventDefault();
+    if (!musicTarget || !musicTitle.trim() || !musicAudio) return;
+    setSavingMusic(true);
+    setMusicError('');
+    try {
+      const res = await api.addMusic(musicTarget.id, {
+        title: musicTitle.trim(),
+        audioDataUrl: musicAudio,
+      });
+      setTracks((prev) => [res.track, ...prev]);
+      setMusicTitle('');
+      setMusicAudio('');
+    } catch (err) {
+      setMusicError(err instanceof Error ? err.message : 'Could not upload audio.');
+    } finally {
+      setSavingMusic(false);
+    }
+  };
+
+  const handleDeleteMusic = async (trackId) => {
+    try {
+      await api.deleteMusic(trackId);
+      setTracks((prev) => prev.filter((t) => t.id !== trackId));
+    } catch {
+      // ignore
     }
   };
 
@@ -284,6 +381,14 @@ export default function CaregiverDashboardPage() {
                             </button>
                             <button
                               type="button"
+                              onClick={() => openMusicPanel(p)}
+                              className="inline-flex items-center gap-1.5 rounded-control border border-sky-300 bg-sky-50 px-3.5 py-2 text-sm font-bold text-sky-800 hover:bg-sky-100"
+                            >
+                              <Music className="h-4 w-4" />
+                              Music
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => openMemoryBank(p)}
                               className="inline-flex items-center gap-1.5 rounded-control border border-violet-300 bg-violet-50 px-3.5 py-2 text-sm font-bold text-violet-800 hover:bg-violet-100"
                             >
@@ -329,7 +434,8 @@ export default function CaregiverDashboardPage() {
           </section>
 
           {reminderTarget && (
-            <section className="rounded-2xl border border-amber-300/80 bg-surface-card p-6 shadow-sm">
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
+              <section className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-amber-300/80 bg-surface-card p-6 shadow-2xl">
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <h2 className="text-xl font-medium">Send Instant Reminder — {reminderTarget.displayName}</h2>
@@ -346,32 +452,157 @@ export default function CaregiverDashboardPage() {
                   <X className="h-5 w-5" />
                 </button>
               </div>
-              <form onSubmit={handleSendReminder} className="mt-4 flex flex-wrap gap-3">
+              <form onSubmit={handleSendReminder} className="mt-4 flex flex-wrap items-center gap-3">
                 <input
                   type="text"
-                  required
                   value={reminderText}
                   onChange={(e) => setReminderText(e.target.value)}
-                  placeholder="e.g. Time to take your afternoon medicine"
+                  placeholder="Type a reminder or tap the mic to record…"
                   className="min-h-12 flex-1 rounded-control border border-line200 bg-white px-4 py-2 text-base text-ink focus:border-primary-dark focus:outline-none"
                 />
                 <button
+                  type="button"
+                  onClick={() => (recordingFor === 'reminder' ? stopRecording() : startRecording('reminder'))}
+                  title={recordingFor === 'reminder' ? 'Stop recording' : 'Record voice reminder'}
+                  className={`flex h-12 w-12 items-center justify-center rounded-full border transition ${
+                    recordingFor === 'reminder'
+                      ? 'animate-pulse border-rose-500 bg-rose-500 text-white'
+                      : 'border-line200 bg-white text-ink hover:bg-surface-muted'
+                  }`}
+                >
+                  {recordingFor === 'reminder' ? <Square className="h-5 w-5" /> : <Mic className="h-5 w-5" />}
+                </button>
+                <button
                   type="submit"
-                  disabled={sendingReminder || !reminderText.trim()}
+                  disabled={sendingReminder || (!reminderText.trim() && !reminderAudio)}
                   className="inline-flex min-h-12 items-center gap-2 rounded-control bg-primary px-6 text-base font-bold text-ink-inverse hover:bg-primary-dark disabled:opacity-50"
                 >
                   <Send className="h-4 w-4" />
                   {sendingReminder ? 'Sending…' : 'Send Now'}
                 </button>
               </form>
+              {reminderAudio && (
+                <div className="mt-3 flex items-center gap-3">
+                  <audio controls src={reminderAudio} className="h-9" />
+                  <button
+                    type="button"
+                    onClick={() => setReminderAudio('')}
+                    title="Remove recording"
+                    className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
               {reminderSentMsg && (
                 <p className="mt-3 text-sm font-bold text-emerald-700">{reminderSentMsg}</p>
               )}
-            </section>
+              </section>
+            </div>
+          )}
+
+          {musicTarget && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
+              <section className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-sky-300/80 bg-surface-card p-6 shadow-2xl">
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <h2 className="text-xl font-medium">Music &amp; Audio — {musicTarget.displayName}</h2>
+                  <p className="text-sm text-ink-muted">
+                    Upload calming music or voice notes. They appear immediately in {musicTarget.displayName}&apos;s music player.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMusicTarget(null)}
+                  className="rounded-lg p-1.5 text-ink-muted hover:bg-surface-muted hover:text-ink"
+                  aria-label="Close music panel"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
+
+              <form onSubmit={handleAddMusic} className="mt-4 grid gap-3 sm:grid-cols-2">
+                <input
+                  type="text"
+                  required
+                  value={musicTitle}
+                  onChange={(e) => setMusicTitle(e.target.value)}
+                  placeholder="Track title (e.g. Morning Flute)"
+                  className="min-h-11 rounded-control border border-line200 bg-white px-3.5 text-sm text-ink focus:border-primary-dark focus:outline-none"
+                />
+                <div className="flex items-center gap-2">
+                  <input
+                    type="file"
+                    accept="audio/*"
+                    onChange={handleAudioSelect}
+                    className="min-w-0 flex-1 text-sm text-ink-muted file:mr-3 file:rounded-control file:border-0 file:bg-sky-100 file:px-3 file:py-2 file:text-xs file:font-bold file:text-sky-800"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => (recordingFor === 'music' ? stopRecording() : startRecording('music'))}
+                    title={recordingFor === 'music' ? 'Stop recording' : 'Record voice'}
+                    className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition ${
+                      recordingFor === 'music'
+                        ? 'animate-pulse border-rose-500 bg-rose-500 text-white'
+                        : 'border-line200 bg-white text-ink hover:bg-surface-muted'
+                    }`}
+                  >
+                    {recordingFor === 'music' ? <Square className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                  </button>
+                </div>
+                {musicAudio && (
+                  <div className="flex items-center gap-3 sm:col-span-2">
+                    <audio controls src={musicAudio} className="h-9" />
+                    <button
+                      type="button"
+                      onClick={() => setMusicAudio('')}
+                      title="Remove recording"
+                      className="rounded-lg p-1.5 text-rose-600 hover:bg-rose-50"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+                {musicError && (
+                  <p className="text-sm font-medium text-rose-600 sm:col-span-2">{musicError}</p>
+                )}
+                <button
+                  type="submit"
+                  disabled={savingMusic || !musicTitle.trim() || !musicAudio}
+                  className="inline-flex min-h-11 items-center justify-center gap-2 rounded-control bg-primary px-5 text-sm font-bold text-ink-inverse hover:bg-primary-dark disabled:opacity-50 sm:col-span-2"
+                >
+                  <Plus className="h-4 w-4" />
+                  {savingMusic ? 'Uploading…' : 'Upload Audio'}
+                </button>
+              </form>
+
+              {tracks.length > 0 && (
+                <div className="mt-6 space-y-3">
+                  {tracks.map((tr) => (
+                    <div key={tr.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line200 bg-white p-3.5">
+                      <span className="text-sm font-bold text-ink">{tr.title}</span>
+                      <div className="flex items-center gap-2">
+                        <audio controls src={tr.audioDataUrl} className="h-9 max-w-full" />
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteMusic(tr.id)}
+                          title="Delete audio"
+                          className="rounded-lg p-2 text-rose-600 hover:bg-rose-50"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              </section>
+            </div>
           )}
 
           {memoryTarget && (
-            <section className="rounded-2xl border border-violet-300/80 bg-surface-card p-6 shadow-sm">
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
+              <section className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-violet-300/80 bg-surface-card p-6 shadow-2xl">
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <h2 className="text-xl font-medium">Memory Bank — {memoryTarget.displayName}</h2>
@@ -454,11 +685,13 @@ export default function CaregiverDashboardPage() {
                   ))}
                 </div>
               )}
-            </section>
+              </section>
+            </div>
           )}
 
           {selectedPatient && (
-            <section className="rounded-2xl border border-line200/80 bg-surface-card p-6 shadow-sm">
+            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-xs">
+              <section className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-2xl border border-line200/80 bg-surface-card p-6 shadow-2xl">
               <div className="flex items-center justify-between gap-4">
                 <div>
                   <h2 className="text-xl font-medium">
@@ -605,7 +838,8 @@ export default function CaregiverDashboardPage() {
                   )}
                 </div>
               )}
-            </section>
+              </section>
+            </div>
           )}
         </div>
       </main>

@@ -5,13 +5,13 @@ import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import crypto from 'node:crypto';
-import { CaregiverModel, PatientModel, ReminderScheduleModel, MemoryBankEntryModel, GameSessionModel, TelemetryEventModel, AlertModel, FamilyNoteModel, } from './models/index.js';
+import { CaregiverModel, PatientModel, ReminderScheduleModel, MemoryBankEntryModel, GameSessionModel, TelemetryEventModel, AlertModel, FamilyNoteModel, MusicTrackModel, } from './models/index.js';
 const app = express();
 const PORT = Number(process.env.PORT || 5000);
 const JWT_SECRET = process.env.JWT_SECRET || 'smrithicare-dev-jwt-secret';
 const MONGODB_URI = process.env.MONGODB_URI || '';
 app.use(cors({ origin: process.env.CLIENT_URL || 'http://localhost:5173', credentials: true }));
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '25mb' }));
 // Health check
 app.get('/api/health', (_req, res) => {
     res.json({
@@ -284,6 +284,7 @@ app.patch('/api/patients/:id/status', async (req, res) => {
             res.status(404).json({ error: 'Patient not found.' });
             return;
         }
+        pushToPatient(patient.id, { type: 'status', status: patient.status, patient });
         res.json({ patient });
     }
     catch {
@@ -338,9 +339,10 @@ app.post('/api/reminders', async (req, res) => {
         id: req.body.id || crypto.randomUUID(),
         patientId: req.body.patientId,
         type: req.body.type || 'instant',
-        label: req.body.label,
+        label: req.body.label || 'Voice Reminder',
         timeOfDay: req.body.timeOfDay || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
         isActive: true,
+        audioDataUrl: req.body.audioDataUrl || null,
     });
     pushToPatient(reminder.patientId, { type: 'reminder', reminder });
     res.status(201).json({ reminder });
@@ -353,6 +355,45 @@ app.post('/api/memories', async (req, res) => {
     });
     pushToPatient(memory.patientId, { type: 'memory', memory });
     res.status(201).json({ memory });
+});
+// Music Tracks
+app.get('/api/patients/:id/music', async (req, res) => {
+    const tracks = await MusicTrackModel.find({ patientId: req.params.id }).sort({ createdAt: -1 });
+    res.json({ tracks });
+});
+app.post('/api/music', async (req, res) => {
+    try {
+        const { patientId, title, audioDataUrl } = req.body;
+        if (!patientId || !title || !audioDataUrl) {
+            res.status(400).json({ error: 'Patient, title, and audio file are required.' });
+            return;
+        }
+        const track = await MusicTrackModel.create({
+            id: crypto.randomUUID(),
+            patientId,
+            title: String(title).trim(),
+            audioDataUrl,
+        });
+        pushToPatient(track.patientId, { type: 'music', track });
+        res.status(201).json({ track });
+    }
+    catch {
+        res.status(500).json({ error: 'Could not save music track.' });
+    }
+});
+app.delete('/api/music/:id', async (req, res) => {
+    try {
+        const track = await MusicTrackModel.findOneAndDelete({ id: req.params.id });
+        if (!track) {
+            res.status(404).json({ error: 'Track not found.' });
+            return;
+        }
+        pushToPatient(track.patientId, { type: 'music-delete', trackId: track.id });
+        res.json({ ok: true });
+    }
+    catch {
+        res.status(500).json({ error: 'Could not delete music track.' });
+    }
 });
 // Telemetry & Game Sessions
 app.post('/api/telemetry', async (req, res) => {
