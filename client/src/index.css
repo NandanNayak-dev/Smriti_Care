@@ -37,3 +37,23 @@
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
 }
+
+html.dark {
+  --color-surface: #0b1120;
+  --color-surface-card: #111827;
+  --color-surface-muted: #1e293b;
+  --color-ink: #f1f5f9;
+  --color-ink-muted: #94a3b8;
+  --color-canvas: #0b1120;
+  --color-ink950: #f1f5f9;
+  --color-ink700: #cbd5e1;
+  --color-paper50: #0b1120;
+  --color-paper100: #1e293b;
+  --color-line200: #334155;
+  color-scheme: dark;
+}
+
+html.dark .bg-white {
+  background-color: #111827 !important;
+  color: #f1f5f9;
+}

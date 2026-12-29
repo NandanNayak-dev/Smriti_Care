@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { LanguageProvider } from './lib/LanguageContext';
 import ChatBot from './components/ChatBot';
 import MusicPlayer from './components/MusicPlayer';
+import ThemeToggle from './components/ThemeToggle';
 import LandingPage from './pages/LandingPage';
 import LoginPage from './pages/LoginPage';
 import CaregiverLoginPage from './pages/CaregiverLoginPage';
@@ -20,6 +21,7 @@ export default function App() {
           <Route path="/app/activity" element={<PatientActivityPage />}/>
           <Route path="*" element={<Navigate to="/" replace/>}/>
         </Routes>
+        <ThemeToggle />
         <MusicPlayer />
         <ChatBot />
       </BrowserRouter>
