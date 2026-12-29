@@ -381,14 +381,6 @@ export default function CaregiverDashboardPage() {
                             </button>
                             <button
                               type="button"
-                              onClick={() => openMusicPanel(p)}
-                              className="inline-flex items-center gap-1.5 rounded-control border border-sky-300 bg-sky-50 px-3.5 py-2 text-sm font-bold text-sky-800 hover:bg-sky-100"
-                            >
-                              <Music className="h-4 w-4" />
-                              Music
-                            </button>
-                            <button
-                              type="button"
                               onClick={() => openMemoryBank(p)}
                               className="inline-flex items-center gap-1.5 rounded-control border border-violet-300 bg-violet-50 px-3.5 py-2 text-sm font-bold text-violet-800 hover:bg-violet-100"
                             >
